@@ -1,0 +1,129 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Admin {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  auditLogs AuditLog[]
+}
+
+model Division {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  applications Application[]
+}
+
+model InvitationLink {
+  id               String    @id @default(cuid())
+  token            String    @unique
+  type             String    // "MAGANG", "PENELITIAN", "BOTH"
+  expiresAt        DateTime?
+  isActive         Boolean   @default(true)
+  maxUses          Int       @default(1)
+  usedCount        Int       @default(0)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  applications Application[]
+}
+
+model Application {
+  id                String    @id @default(cuid())
+  referenceNumber   String    @unique
+  type              String    // "MAGANG" or "PENELITIAN"
+  
+  // Student info
+  studentName       String
+  nim               String
+  institution       String
+  studyProgram      String
+  researchTitle     String?   // Required only for PENELITIAN
+  startDate         DateTime
+  endDate           DateTime
+  contactNumber     String
+  email             String
+  
+  // Status and placement
+  status            String    @default("PENGAJUAN_BARU")
+  divisionId        String?
+  division          Division? @relation(fields: [divisionId], references: [id])
+  
+  // Metadata
+  invitationLinkId  String
+  invitationLink    InvitationLink @relation(fields: [invitationLinkId], references: [id])
+  
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  documents         Document[]
+  statusHistory     StatusHistory[]
+  auditLogs         AuditLog[]
+}
+
+model Document {
+  id              String      @id @default(cuid())
+  applicationId   String
+  application     Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  
+  documentType    String      // "SURAT_PENGANTAR", "PROPOSAL", "CV", "SURAT_SEHAT"
+  originalName    String
+  storageKey      String      // File path or Google Drive ID
+  mimeType        String
+  fileSize        Int
+  
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@index([applicationId])
+}
+
+model StatusHistory {
+  id              String      @id @default(cuid())
+  applicationId   String
+  application     Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  
+  previousStatus  String?
+  newStatus       String
+  notes           String?
+  changedBy       String      // Admin email or name
+  
+  createdAt       DateTime    @default(now())
+
+  @@index([applicationId])
+}
+
+model AuditLog {
+  id              String       @id @default(cuid())
+  applicationId   String?
+  application     Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  
+  adminId         String
+  admin           Admin        @relation(fields: [adminId], references: [id])
+  
+  action          String       // "CREATE", "UPDATE", "DELETE", "STATUS_CHANGE", etc.
+  entityType      String       // "APPLICATION", "DIVISION", "INVITATION_LINK"
+  entityId        String?
+  details         String?      // JSON string for additional details
+  
+  createdAt       DateTime     @default(now())
+
+  @@index([adminId])
+  @@index([applicationId])
+}
